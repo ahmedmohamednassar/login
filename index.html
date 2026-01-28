@@ -1,0 +1,153 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بوابة دخول - تركي ستور</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 340px; text-align: center; }
+        h2 { margin-bottom: 20px; color: #333; }
+        input { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 6px; font-size: 16px; text-align: left; direction: ltr; }
+        button { width: 100%; padding: 12px; background-color: #007bff; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; margin-top: 10px; transition: 0.2s; }
+        button:hover { background-color: #0056b3; }
+        .hidden { display: none; }
+        #status { margin-top: 15px; font-weight: bold; font-size: 14px; }
+        #recaptcha-container { margin: 15px auto; display: flex; justify-content: center; }
+        .note { font-size: 12px; color: #777; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>تسجيل الدخول</h2>
+
+        <div id="step-1">
+            <p>أدخل رقم الهاتف (مثال: +2010xxxxxx)</p>
+            <input type="text" id="phone" placeholder="+201000000000">
+            <div id="recaptcha-container"></div>
+            <button onclick="sendCode()">إرسال كود التحقق</button>
+        </div>
+
+        <div id="step-2" class="hidden">
+            <p>أدخل الكود الذي وصلك في الرسالة</p>
+            <input type="text" id="code" placeholder="123456">
+            <button onclick="verifyCode()">تأكيد الدخول</button>
+        </div>
+
+        <p id="status"></p>
+        <p class="note">نظام آمن بواسطة Google Firebase</p>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        // =======================================================
+        // بياناتك التي أرسلتها لي (تم وضعها هنا بنجاح) ✅
+        const firebaseConfig = {
+            apiKey: "AIzaSyDdNhGPRUBgwF00N17IAi5ASAxU6-4k0hM",
+            authDomain: "authanticator-2cbb1.firebaseapp.com",
+            projectId: "authanticator-2cbb1",
+            storageBucket: "authanticator-2cbb1.firebasestorage.app",
+            messagingSenderId: "724898656956",
+            appId: "1:724898656956:web:48798c32dd0a84d89fd6b9"
+        };
+        // =======================================================
+
+        // تشغيل فايربيس
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        auth.languageCode = 'ar'; // واجهة عربية لرسائل التحقق
+
+        // إعداد "أنا لست روبوت"
+        window.recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {
+            'size': 'normal'
+        });
+
+        // دالة الإرسال
+        function sendCode() {
+            const phone = document.getElementById('phone').value;
+            const status = document.getElementById('status');
+
+            if (phone.length < 10) {
+                alert("تأكد من كتابة الرقم بشكل صحيح مع كود الدولة (+20...)");
+                return;
+            }
+
+            status.innerText = "جاري الاتصال بالسيرفر...";
+            
+            auth.signInWithPhoneNumber(phone, window.recaptchaVerifier)
+                .then((confirmationResult) => {
+                    window.confirmationResult = confirmationResult;
+                    document.getElementById('step-1').classList.add('hidden');
+                    document.getElementById('step-2').classList.remove('hidden');
+                    status.innerText = "تم الإرسال! اكتب الكود أدناه.";
+                    status.style.color = "green";
+                }).catch((error) => {
+                    status.innerText = "خطأ: " + error.message;
+                    status.style.color = "red";
+                    console.log(error);
+                });
+        }
+
+        // دالة التحقق
+        function verifyCode() {
+            const code = document.getElementById('code').value;
+            const status = document.getElementById('status');
+            status.innerText = "جاري التحقق...";
+
+            window.confirmationResult.confirm(code).then((result) => {
+                const user = result.user;
+                checkAdminApproval(user);
+            }).catch((error) => {
+                status.innerText = "الكود غير صحيح!";
+                status.style.color = "red";
+            });
+        }
+
+        // دالة فحص موافقة الأدمن
+        function checkAdminApproval(user) {
+            const userRef = db.collection('users').doc(user.uid);
+            const status = document.getElementById('status');
+
+            userRef.get().then((doc) => {
+                if (doc.exists) {
+                    if (doc.data().approved === true) {
+                        // ✅ الحالة: موافق عليه
+                        status.style.color = "green";
+                        status.innerText = "تم الدخول بنجاح! جاري تحويلك...";
+                        alert("أهلاً بك في لوحة تحكم تركي ستور!");
+                        // window.location.href = "dashboard.html"; // ضع رابط صفحتك هنا
+                    } else {
+                        // ⏳ الحالة: معلق
+                        auth.signOut();
+                        status.style.color = "orange";
+                        status.innerText = "حسابك بانتظار تفعيل الأدمن.";
+                        alert("تم استلام طلبك. يرجى انتظار موافقة الإدارة.");
+                        location.reload();
+                    }
+                } else {
+                    // 🆕 الحالة: مستخدم جديد (أول مرة يسجل)
+                    userRef.set({
+                        phone: user.phoneNumber,
+                        approved: false, // يبدأ غير مفعل
+                        createdAt: new Date()
+                    }).then(() => {
+                        auth.signOut();
+                        status.style.color = "blue";
+                        status.innerText = "تم التسجيل! بانتظار التفعيل.";
+                        alert("تم إنشاء الحساب بنجاح! سيقوم الأدمن بتفعيله قريباً.");
+                        location.reload();
+                    });
+                }
+            });
+        }
+    </script>
+
+</body>
+</html>
